@@ -1,0 +1,25 @@
+# /etc/default/mi50-guard  (systemctl restart mi50-guard after editing)
+# Every sensor (edge, junction, HBM) of every card is kept below 90 C. The cap follows
+# the heat budget (TARGET_C - edge - J_OFFSET_C) / K, trimmed 5 W per 2 s while any
+# sensor is >= TARGET_C, and drops to MIN_W at once at HARD_C. Stopped or blind: SAFE_W.
+# J_OFFSET_C and K: junction - edge <= 8 C + 0.10 C/W of cap held for all ~1950 loaded
+# samples of the 2026-10-11 soak, sweep and agent runs (40-180 W).
+# auto = every MI50 (1002:66a1) on amdgpu, whatever its slot (they moved to 85:00.0 / 88:00.0 on 2026-10-21)
+CARDS=auto
+MAX_W=190
+# everyday ceiling (fallback when the container has no request file; the container asks 90 W since 2026-11-22, was 75).
+CEILING_W=90
+MIN_W=40
+SAFE_W=70
+# 2026-11-22 (user: "the limit is 90 C"): target 82, hard 84, LXC watchdog 86 -> a 4 C spike (seen 10-28) still stays < 90 C
+TARGET_C=82
+BAND_C=4
+HARD_C=84
+J_OFFSET_C=8
+K_MC_PER_W=100
+# Clock levels: empty = the driver decides; N = allow only sclk levels 0..N (2..8).
+SCLK_MAX_LEVEL=
+# The vLLM container may set "<watts> [<level>|auto]" in this file inside it (the
+# guard clamps both; read every 10 s). Empty CT_ID disables it.
+CT_ID=114
+CT_REQUEST=/root/gfx-build/gpu-tune/max_w

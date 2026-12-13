@@ -1,0 +1,83 @@
+idle: card0 e40 j42 m41 20W cap75 | card1 e36 j37 m37 17W cap75
+phase read: sustained read for up to 300 s (abort at 74 C) ...
+  read 1: 51.1 s  [card0 e47 j51 m49 27W cap75 | card1 e44 j50 m45 54W cap75]
+  read 2: 51.3 s  [card0 e50 j54 m51 30W cap75 | card1 e47 j54 m49 74W cap75]
+  read 3: 52.7 s  [card0 e53 j56 m54 19W cap75 | card1 e49 j54 m51 89W cap75]
+  read 4: 51.9 s  [card0 e54 j58 m56 22W cap75 | card1 e49 j55 m50 26W cap75]
+  read 5: 52.9 s  [card0 e56 j59 m57 26W cap75 | card1 e50 j56 m52 59W cap75]
+  read 6: 51.8 s  [card0 e57 j60 m57 26W cap75 | card1 e51 j56 m52 26W cap75]
+  cool-down: < 50 C after 59 s, < 45 C after 128 s (reached)  [card0 e43 j44 m45 19W cap75 | card1 e37 j38 m38 17W cap75]
+phase decode: sustained decode for up to 300 s (abort at 74 C) ...
+  generation 1: 1996 chunks in 54.9 s  [card0 e51 j56 m53 30W cap75 | card1 e46 j52 m47 68W cap75]
+  generation 2: 1987 chunks in 59.2 s  [card0 e55 j62 m57 37W cap75 | card1 e48 j54 m51 85W cap75]
+  generation 3: 1996 chunks in 62.6 s  [card0 e57 j64 m60 37W cap75 | card1 e50 j57 m52 44W cap75]
+  generation 4: 1997 chunks in 57.3 s  [card0 e58 j66 m62 84W cap75 | card1 e51 j57 m53 21W cap75]
+  generation 5: 1996 chunks in 61.7 s  [card0 e60 j67 m63 71W cap75 | card1 e52 j59 m53 46W cap75]
+  generation 6: 78 chunks in 4.3 s  [card0 e59 j66 m62 39W cap75 | card1 e51 j57 m53 100W cap75]
+  10050 chunks in 300 s (33.5/s incl. prompt reads)
+  cool-down: < 50 C after 70 s, < 45 C after 138 s (reached)  [card0 e43 j45 m44 19W cap75 | card1 e37 j38 m38 17W cap75]
+  asked the host guard for 60 W
+phase cap60: sustained decode for up to 60 s (abort at 74 C) ...
+  generation 1: 1892 chunks in 60.0 s  [card0 e50 j55 m52 59W cap60 | card1 e44 j49 m46 60W cap60]
+  1892 chunks in 60 s (31.5/s incl. prompt reads)
+  restored the request '75 4'
+  cool-down: < 50 C after 5 s, < 45 C after 65 s (reached)  [card0 e43 j44 m44 19W cap75 | card1 e38 j39 m38 17W cap75]
+
+=== per phase (sensor peaks, mean power, last-60 s mean junction, junction slope over the last 60 s) ===
+read (312 s):
+  card0: edge/junc/hbm peak 61/72/63 C, power mean 64 W (max 117), cap min 70 W, junc last-60s 65.5 C, slope +1.0 C/min
+  card1: edge/junc/hbm peak 53/62/54 C, power mean 59 W (max 123), cap min 75 W, junc last-60s 57.0 C, slope -0.5 C/min
+decode (300 s):
+  card0: edge/junc/hbm peak 60/68/64 C, power mean 62 W (max 119), cap min 75 W, junc last-60s 65.6 C, slope +0.9 C/min
+  card1: edge/junc/hbm peak 52/59/55 C, power mean 58 W (max 160), cap min 75 W, junc last-60s 56.4 C, slope +0.0 C/min
+cap60 (60 s):
+  card0: edge/junc/hbm peak 50/56/53 C, power mean 49 W (max 90), cap min 60 W, junc last-60s 52.6 C, slope +5.4 C/min
+  card1: edge/junc/hbm peak 44/50/46 C, power mean 53 W (max 106), cap min 60 W, junc last-60s 46.1 C, slope +5.4 C/min
+
+=== time to reach (hottest sensor of each card, from the start of the phase) ===
+  read   card0: 55 C: 12 s, 60 C: 35 s, 65 C: 86 s, 70 C: 239 s
+  read   card1: 55 C: 81 s, 60 C: 151 s, 65 C: -, 70 C: -
+  decode card0: 55 C: 19 s, 60 C: 78 s, 65 C: 167 s, 70 C: -
+  decode card1: 55 C: 91 s, 60 C: -, 65 C: -, 70 C: -
+
+=== curve every 30 s (junction / HBM, power) ===
+   t  phase  | card0 junc hbm   W | card1 junc hbm   W
+   0  idle   |        42  42  20 |        37  36  17
+  30  read   |        57  51  38 |        50  43  77
+  60  read   |        59  51  60 |        43  42  18
+  90  read   |        63  55  73 |        55  47  81
+ 120  read   |        64  57  88 |        55  48  88
+ 150  read   |        56  55  20 |        59  50  81
+ 180  read   |        66  58  82 |        56  49  68
+ 210  read   |        55  55  19 |        50  49  19
+ 241  read   |        68  59  69 |        58  52  87
+ 271  read   |        69  60  90 |        50  49  17
+ 301  read   |        70  61  91 |        59  53  86
+ 331  cool   |        55  54  19 |        48  47  17
+ 361  cool   |        51  51  19 |        44  43  17
+ 391  cool   |        48  48  19 |        41  41  17
+ 421  cool   |        45  46  19 |        40  39  17
+ 451  decode |        53  48  64 |        46  42  94
+ 481  decode |        57  52  23 |        50  45  17
+ 511  decode |        59  54  44 |        50  47  34
+ 541  decode |        61  57  61 |        54  50  87
+ 571  decode |        63  57  89 |        54  50 109
+ 601  decode |        61  58  20 |        54  50  33
+ 631  decode |        64  60 113 |        55  52  62
+ 661  decode |        66  60  49 |        55  53  99
+ 692  decode |        66  60  64 |        55  52  20
+ 722  decode |        65  60  22 |        57  54  71
+ 752  cool   |        57  56  20 |        49  48  19
+ 782  cool   |        53  52  20 |        45  44  17
+ 812  cool   |        49  48  19 |        42  41  17
+ 842  cool   |        47  46  19 |        40  39  17
+ 872  cool   |        45  44  19 |        39  38  17
+ 902  cap60  |        51  49  32 |        45  43  67
+ 932  cap60  |        54  52  34 |        48  45  30
+ 962  cool   |        48  48  19 |        42  41  17
+ 992  cool   |        45  45  19 |        40  39  17
+
+final request file: '75 4'  now: card0 e42 j44 m44 19W cap75 | card1 e37 j38 m38 17W cap75  aborted=False
+10:16:46 END rc=0 peaks: card0.temp1=61 card0.temp2=71 card0.temp3=64 card1.temp1=53 card1.temp2=62 card1.temp3=55 
+safe-run rc=0
+75 4

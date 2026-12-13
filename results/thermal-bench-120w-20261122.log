@@ -1,0 +1,13 @@
+10:25:54 start: request '120 4', client abort 72 C, hottest sensor 44 C
+idle: card0 e43 j44 m43 19W cap75 | card1 e37 j39 m38 17W cap75
+test request '120 4': caps after 7 s: card0 e43 j44 m43 19W cap120 | card1 e37 j38 m38 17W cap120
+phase read: sustained read for up to 300 s (abort at 72 C) ...
+  read 1: 38.6 s  [card0 e52 j55 m54 29W cap118 | card1 e49 j54 m49 24W cap120]
+  read 2: 45.0 s  [card0 e56 j60 m57 20W cap88 | card1 e53 j59 m54 119W cap120]
+  read 3: 48.4 s  [card0 e58 j61 m58 22W cap78 | card1 e55 j60 m56 110W cap113]
+  read 4: 51.3 s  [card0 e59 j62 m59 26W cap70 | card1 e55 j60 m57 90W cap102]
+  ABORT at +233 s: a sensor reached 72 C >= 72 C -> closing the stream
+  read 5: 40.7 s  [card0 e61 j72 m64 100W cap60 | card1 e57 j69 m58 103W cap110]
+10:31:45 END rc=143 peaks: card0.temp1=62 card0.temp2=72 card0.temp3=64 card1.temp1=58 card1.temp2=71 card1.temp3=60 
+10:31:45 safe-run rc=143, max_w now '75 4'
+10:31:45 120 W run did not end cleanly -> the remaining runs are skipped

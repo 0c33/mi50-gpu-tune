@@ -1,0 +1,4 @@
+ 90 W: turn 39.09s  TTFT 31.73s  decode  42.4 t/s  session  333.7s  context 30803 tok  peak E72 J82 M75 C
+130 W: turn 39.31s  TTFT 31.41s  decode  40.1 t/s  session  335.5s  context 30513 tok  peak E72 J87 M75 C
+190 W: turn 42.74s  TTFT 34.39s  decode  38.0 t/s  session  362.9s  context 32300 tok  peak E72 J83 M74 C
+EXIT=0

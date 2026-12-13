@@ -1,0 +1,9 @@
+10:20:35 start: request '90 4', client abort 74 C, hottest sensor 39 C
+idle: card0 e37 j38 m39 19W cap75 | card1 e33 j35 m34 17W cap75
+test request '90 4': caps after 6 s: card0 e37 j38 m39 19W cap90 | card1 e34 j35 m34 17W cap90
+phase read: sustained read for up to 300 s (abort at 74 C) ...
+  read 1: 45.4 s  [card0 e46 j49 m47 30W cap90 | card1 e43 j49 m44 69W cap90]
+  read 2: 45.9 s  [card0 e52 j55 m51 29W cap90 | card1 e48 j54 m50 67W cap90]
+  read 3: 47.3 s  [card0 e55 j58 m55 27W cap90 | card1 e52 j57 m52 68W cap90]
+10:23:40 END rc=143 peaks: card0.temp1=61 card0.temp2=71 card0.temp3=63 card1.temp1=54 card1.temp2=63 card1.temp3=55 
+10:23:40 safe-run rc=143, max_w now '75 4'

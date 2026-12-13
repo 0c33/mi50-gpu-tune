@@ -1,0 +1,8 @@
+max_tokens=512 reps=2 temperature=0.0
+prose  rep0: 512 tok  TTFT  0.36s  decode  61.64 t/s  draft acceptance 61.1%  mean accept len 2.83
+prose  rep1: 512 tok  TTFT  0.38s  decode  61.44 t/s  draft acceptance 61.1%  mean accept len 2.83
+code   rep0: 512 tok  TTFT  0.39s  decode  73.74 t/s  draft acceptance 80.2%  mean accept len 3.41
+code   rep1: 512 tok  TTFT  0.39s  decode  73.97 t/s  draft acceptance 80.2%  mean accept len 3.41
+think  rep0: 512 tok  TTFT  0.58s  decode  74.51 t/s  draft acceptance 81.8%  mean accept len 3.45
+think  rep1: 512 tok  TTFT  0.59s  decode  74.27 t/s  draft acceptance 81.8%  mean accept len 3.45
+MEAN: decode 69.93 t/s  acceptance 74.4%  mean accept len 3.23

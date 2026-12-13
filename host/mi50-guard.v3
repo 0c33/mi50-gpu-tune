@@ -1,0 +1,207 @@
+#!/bin/bash
+# mi50-guard: keep every sensor of the AMD MI50s below 90 C by steering their power cap.
+#
+# Passive MI50s heat in two stages: the junction (hotspot) sits up to J_OFFSET_C + K C per
+# watt of cap above the edge sensor within a second, while edge (and HBM) follow the
+# heatsink over minutes. So every INTERVAL seconds, per card:
+#   hot   = max(edge, junction, mem)   the hottest sensor
+#   cap   = (TARGET_C - edge - J_OFFSET_C) / K - trim, clamped to MIN_W .. ceiling
+# A sudden full-power burst then lands the junction below TARGET_C, and under sustained
+# load the cap settles at what the cooling can carry. trim is the safety net (it also
+# covers HBM, which lags the heatsink and never jumps):
+#   hot >= TARGET_C           trim += DOWN_W every DOWN_EVERY_S
+#   hot <= TARGET_C - BAND_C  trim -= UP_W   every UP_EVERY_S (not below 0)
+#   hot >= HARD_C             cap = MIN_W at once (trim jumps so it stays there, then decays)
+# The cap is re-written whenever sysfs disagrees (driver reset, another tool). Unreadable
+# sensors give SAFE_W, and stopping the service leaves every card at SAFE_W.
+#
+# Usage: mi50-guard             run (what the systemd service does)
+#        mi50-guard --dry-run   print the decision every second, write nothing
+#        mi50-guard --status    one line per card
+set -u
+CONF=${MI50_GUARD_CONF:-/etc/default/mi50-guard}
+# shellcheck source=/dev/null
+[ -r "$CONF" ] && . "$CONF"
+SYSFS=${SYSFS:-/sys}
+CARDS=${CARDS:-auto}           # PCI slots, or auto = every 1002:66a1 bound to amdgpu
+MAX_W=${MAX_W:-190}            # hard upper bound (the driver max for this VBIOS is 190 W)
+CEILING_W=${CEILING_W:-$MAX_W} # everyday ceiling; the container may move it within MIN_W..MAX_W
+MIN_W=${MIN_W:-40}             # lowest cap the controller uses (HARD_C response)
+SAFE_W=${SAFE_W:-70}           # static cap when the guard is stopped or blind
+TARGET_C=${TARGET_C:-85}
+BAND_C=${BAND_C:-4}
+HARD_C=${HARD_C:-87}
+J_OFFSET_C=${J_OFFSET_C:-8}     # junction - edge <= J_OFFSET_C + K * cap held for all
+K_MC_PER_W=${K_MC_PER_W:-100}  # ~1950 loaded samples, 40-180 W (milli-C per watt of cap)
+DOWN_W=${DOWN_W:-5}
+DOWN_EVERY_S=${DOWN_EVERY_S:-2}
+UP_W=${UP_W:-5}
+UP_EVERY_S=${UP_EVERY_S:-20}
+INTERVAL=${INTERVAL:-1}
+LOG_EVERY_S=${LOG_EVERY_S:-300}
+CT_ID=${CT_ID:-}               # optional: a container that may set the ceiling ...
+CT_REQUEST=${CT_REQUEST:-}     # ... by writing whole watts to this file inside it (clamped)
+MODE=run
+case "${1:-}" in
+  --dry-run) MODE=dry ;;
+  --status) MODE=status ;;
+  "") ;;
+  *) echo "usage: $0 [--dry-run|--status]" >&2; exit 2 ;;
+esac
+
+die() { echo "mi50-guard: $*" >&2; exit 1; }
+int() { [[ "$1" =~ ^[0-9]+$ ]]; }
+log() {  # priority message; under systemd the <N> prefix sets the journal priority
+  local n
+  if [ "$MODE" = run ]; then
+    case "$1" in crit) n=2 ;; err) n=3 ;; warning) n=4 ;; notice) n=5 ;; *) n=6 ;; esac
+    echo "<$n>$2"
+  else
+    echo "$(date +%T) $2"
+  fi
+}
+
+for v in MAX_W CEILING_W MIN_W SAFE_W TARGET_C BAND_C HARD_C J_OFFSET_C K_MC_PER_W DOWN_W DOWN_EVERY_S UP_W \
+         UP_EVERY_S INTERVAL LOG_EVERY_S; do
+  int "${!v}" || die "$v must be a whole number (got '${!v}')"
+done
+[ "$HARD_C" -le 88 ] || die "HARD_C must be <= 88: nothing may reach 90 C"
+[ "$TARGET_C" -lt "$HARD_C" ] || die "need TARGET_C < HARD_C"
+[ "$MIN_W" -le "$SAFE_W" ] && [ "$SAFE_W" -le "$MAX_W" ] || die "need MIN_W <= SAFE_W <= MAX_W"
+[ "$MIN_W" -le "$CEILING_W" ] && [ "$CEILING_W" -le "$MAX_W" ] || die "need MIN_W <= CEILING_W <= MAX_W"
+[ "$K_MC_PER_W" -ge 50 ] || die "K_MC_PER_W below 50 is not plausible for these cards"
+[ "$INTERVAL" -ge 1 ] || die "INTERVAL must be >= 1"
+
+if [ "$CARDS" = auto ]; then
+  CARDS=""
+  for d in "$SYSFS"/bus/pci/devices/*; do
+    [ "$(cat "$d/vendor" 2>/dev/null)" = 0x1002 ] && [ "$(cat "$d/device" 2>/dev/null)" = 0x66a1 ] || continue
+    ls "$d"/hwmon/hwmon*/power1_cap >/dev/null 2>&1 && CARDS="$CARDS ${d##*/}"
+  done
+fi
+CARDS=$(echo $CARDS)
+[ -n "$CARDS" ] || die "no MI50 (1002:66a1) with an amdgpu power cap found"
+
+hwmon() {  # slot -> hwmon dir with a power cap (re-resolved each time: survives GPU resets)
+  local h
+  for h in "$SYSFS/bus/pci/devices/$1"/hwmon/hwmon*; do
+    [ -e "$h/power1_cap" ] && { echo "$h"; return 0; }
+  done
+  return 1
+}
+temps() {  # hwmon -> "hot edge" in whole C (rounded up); fails unless edge, junction, mem all read
+  local i v lbl hot=-1 edge=-1 seen=""
+  for i in 1 2 3; do
+    { read -r lbl < "$1/temp${i}_label" && read -r v < "$1/temp${i}_input"; } 2>/dev/null || return 1
+    int "$v" || return 1
+    v=$(( (v + 999) / 1000 ))
+    [ "$v" -gt "$hot" ] && hot=$v
+    [ "$lbl" = edge ] && edge=$v
+    seen="$seen $lbl"
+  done
+  [ "$seen" = " edge junction mem" ] || return 1
+  echo "$hot $edge"
+}
+watts() {  # hwmon -> current draw in whole watts
+  local f v
+  for f in "$1/power1_average" "$1/power1_input"; do
+    { read -r v < "$f"; } 2>/dev/null && int "$v" && { echo $(( v / 1000000 )); return 0; }
+  done
+  return 1
+}
+cap_of() { local v; { read -r v < "$1/$2"; } 2>/dev/null && int "$v" && echo $(( v / 1000000 )); }
+set_cap() {  # hwmon watts
+  [ "$MODE" = run ] || return 0
+  echo $(( $2 * 1000000 )) > "$1/power1_cap" 2>/dev/null || log err "${1}: writing power1_cap failed"
+}
+
+if [ "$MODE" = status ]; then
+  for c in $CARDS; do
+    if h=$(hwmon "$c") && tt=$(temps "$h"); then
+      echo "$c: hottest ${tt% *} C (edge ${tt#* } C), drawing $(watts "$h" || echo '?') W," \
+           "cap $(cap_of "$h" power1_cap) W (max $(cap_of "$h" power1_cap_max) W)"
+    else
+      echo "$c: sensors unreadable"
+    fi
+  done
+  exit 0
+fi
+
+ct_at=-100
+ceiling=$CEILING_W
+read_ceiling() {  # the container may move the ceiling within MIN_W..MAX_W (no file: CEILING_W)
+  [ -n "$CT_ID" ] && [ -n "$CT_REQUEST" ] || return 0
+  [ $((EPOCHSECONDS - ct_at)) -ge 10 ] || return 0
+  ct_at=$EPOCHSECONDS
+  local v new=$CEILING_W
+  # pct exec resolves the path inside the container; timeout keeps a wedged container
+  # (or a FIFO) from stalling the thermal loop
+  v=$(timeout 5 pct exec "$CT_ID" -- head -c 8 "$CT_REQUEST" 2>/dev/null | tr -dc 0-9)
+  if int "${v:-x}"; then
+    new=$v
+    [ "$new" -gt "$MAX_W" ] && new=$MAX_W
+    [ "$new" -lt "$MIN_W" ] && new=$MIN_W
+  fi
+  [ "$new" -ne "$ceiling" ] && log notice "ceiling ${ceiling} -> ${new} W (container $CT_ID request)"
+  ceiling=$new
+}
+
+declare -A trim last_up last_down blind
+for c in $CARDS; do trim[$c]=0 last_up[$c]=0 last_down[$c]=0 blind[$c]=0; done
+cleanup() {
+  local c h
+  for c in $CARDS; do h=$(hwmon "$c") && set_cap "$h" "$SAFE_W"; done
+  if [ "$MODE" = run ]; then log notice "stopped: caps set to ${SAFE_W} W"; else log notice "stopped (dry run: nothing was written)"; fi
+}
+trap cleanup EXIT
+trap 'exit 0' TERM INT HUP
+
+log notice "started ($MODE): cards $CARDS; caps ${MIN_W}..${CEILING_W} W (max ${MAX_W}); target ${TARGET_C} C, hard ${HARD_C} C, junction <= edge + ${J_OFFSET_C} C + ${K_MC_PER_W} mC/W"
+last_log=0
+while :; do
+  t=$EPOCHSECONDS
+  read_ceiling
+  summary=""
+  for c in $CARDS; do
+    if ! h=$(hwmon "$c") || ! tt=$(temps "$h") || ! pw=$(watts "$h"); then
+      [ "${blind[$c]}" = 1 ] || log warning "$c: sensors unreadable -> ${SAFE_W} W"
+      blind[$c]=1
+      [ -n "${h:-}" ] && set_cap "$h" "$SAFE_W"
+      continue
+    fi
+    [ "${blind[$c]}" = 1 ] && log notice "$c: sensors back"
+    blind[$c]=0
+    hot=${tt% *} edge=${tt#* }
+    top=$ceiling
+    hw_max=$(cap_of "$h" power1_cap_max) && [ "$hw_max" -gt 0 ] && [ "$hw_max" -lt "$top" ] && top=$hw_max
+    ff=$(( (TARGET_C - edge - J_OFFSET_C) * 1000 / K_MC_PER_W ))
+    [ "$ff" -lt "$top" ] && top=$ff
+    if [ "$hot" -ge "$HARD_C" ]; then
+      if [ $((top - MIN_W)) -gt "${trim[$c]}" ]; then
+        trim[$c]=$((top - MIN_W))
+        log warning "$c: hard limit, ${hot} C -> ${MIN_W} W"
+      fi
+      last_down[$c]=$t last_up[$c]=$t
+    elif [ "$hot" -ge "$TARGET_C" ] && [ $((t - last_down[$c])) -ge "$DOWN_EVERY_S" ]; then
+      trim[$c]=$((trim[$c] + DOWN_W)) last_down[$c]=$t last_up[$c]=$t
+      [ $((trim[$c] % 25)) -eq 0 ] && log info "$c: ${hot} C at target, trim ${trim[$c]} W"
+    elif [ "$hot" -le $((TARGET_C - BAND_C)) ] && [ "${trim[$c]}" -gt 0 ] && [ $((t - last_up[$c])) -ge "$UP_EVERY_S" ]; then
+      trim[$c]=$((trim[$c] - UP_W)) last_up[$c]=$t
+      [ "${trim[$c]}" -lt 0 ] && trim[$c]=0
+    fi
+    cap=$((top - trim[$c]))
+    [ "$cap" -lt "$MIN_W" ] && cap=$MIN_W
+    cur=$(cap_of "$h" power1_cap) || cur=0
+    # lower at once; raise in steps of 3 W or more (fewer SMU messages), or onto the ceiling
+    if [ "$cap" -lt "$cur" ] || [ "$cap" -ge $((cur + 3)) ] || { [ "$cap" -gt "$cur" ] && [ "$cap" -eq "$top" ]; }; then
+      set_cap "$h" "$cap"
+    fi
+    summary="$summary $c: ${hot}/${edge} C ${pw} W cap ${cap} W trim ${trim[$c]};"
+    [ "$MODE" = dry ] && echo "$(date +%T) $c: hottest ${hot} C, edge ${edge} C, ${pw} W, budget ${ff} W, trim ${trim[$c]} W, cap ${cur} -> ${cap} W"
+  done
+  if [ "$MODE" = run ] && [ $((t - last_log)) -ge "$LOG_EVERY_S" ]; then
+    log info "status:$summary"
+    last_log=$t
+  fi
+  sleep "$INTERVAL"
+done

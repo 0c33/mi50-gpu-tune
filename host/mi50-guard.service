@@ -1,0 +1,15 @@
+[Unit]
+Description=MI50 thermal guard: steer the power cap, keep every GPU sensor below 90 C
+# be in charge before any guest can load the GPUs
+Before=pve-guests.service
+After=systemd-modules-load.service
+
+[Service]
+Type=simple
+ExecStart=/usr/local/sbin/mi50-guard
+Restart=always
+RestartSec=2
+Nice=-5
+
+[Install]
+WantedBy=multi-user.target

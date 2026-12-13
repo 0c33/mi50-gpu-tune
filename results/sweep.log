@@ -1,0 +1,7 @@
+ 90 W: prefill  256.3 tok/s  decode  70.5 t/s  sclk  1040 MHz  prefill power  87.1 W  peak junction 63 C  peak edge/HBM 62 C  K 0.133 C/W
+110 W: prefill  287.8 tok/s  decode  67.3 t/s  sclk  1115 MHz  prefill power 109.5 W  peak junction 75 C  peak edge/HBM 71 C  K 0.127 C/W
+130 W: prefill  311.5 tok/s  decode  61.9 t/s  sclk  1056 MHz  prefill power 127.1 W  peak junction 79 C  peak edge/HBM 71 C  K 0.128 C/W
+150 W: prefill  319.0 tok/s  decode  60.5 t/s  sclk  1064 MHz  prefill power 128.4 W  peak junction 78 C  peak edge/HBM 72 C  K 0.126 C/W
+170 W: prefill  324.0 tok/s  decode  62.5 t/s  sclk  1068 MHz  prefill power 128.0 W  peak junction 78 C  peak edge/HBM 71 C  K 0.126 C/W
+190 W: prefill  318.6 tok/s  decode  58.7 t/s  sclk  1035 MHz  prefill power 133.9 W  peak junction 77 C  peak edge/HBM 72 C  K 0.135 C/W
+EXIT=0
